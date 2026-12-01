@@ -8,8 +8,8 @@ Fixture: BOTEX SP-1500, 2 kanalen, DMX-adres 10
   DMX-slot 10 = Speed   (0 = uit/geen strobe, hoog = sneller; rate-kanaal)
   DMX-slot 11 = Dimmer  (0-255, fungeert als shutter/gate)
 Flits-model (fysiek geverifieerd 2026-06-24): speed is de master-trigger.
-Speed=0 = lamp uit. Voor een korte flits-burst: zet speed op FLASH_SPEED en
-open de dimmer (shutter) kort -> FLASH_DURATION; bij speed 230 / 0.5s = ~2
+Speed=0 = lamp uit. Voor een korte flits-burst: zet speed op flashSpeed en
+open de dimmer (shutter) kort -> flashDuration; bij speed 230 / 0.5s = ~2
 flitsen, daarna dimmer dicht. (De oude "speed 0 + dimmer pulse"-truc werkt
 NIET op deze fixture: speed 0 = helemaal geen flits.)
 
@@ -29,6 +29,8 @@ import paho.mqtt.client as mqtt
 from stupidArtnet import StupidArtnet
 from dotenv import load_dotenv
 
+import flash_settings
+
 load_dotenv()                   # leest .env (secrets), niet in git
 
 # ---- Config (pas aan) -------------------------------------------------
@@ -38,9 +40,8 @@ ARTNET_FPS  = 40                # continue DMX-stroom om de waarde vast te houde
 
 SPEED_CH    = 10                # DMX-slot fixture-kanaal 1 (Speed/rate); 0 = uit
 DIMMER_CH   = 11                # DMX-slot fixture-kanaal 2 (Dimmer = shutter/gate)
-FLASH_SPEED = 230               # rate tijdens flits (fysiek getuned: ~2 flitsen/0.5s)
-FLASH_LEVEL = 255               # flits-intensiteit (0-255)
-FLASH_DURATION = 0.5            # s dat de dimmer-gate open staat
+# Flits-instellingen (snelheid, helderheid, duur, cooldown, dedup): flash_settings.py,
+# beheerd vanuit de Flash-website.
 
 MQTT_HOST   = os.environ.get("MQTT_HOST", "100.71.177.9")  # Tailscale-IP mosquitto (rtx4090-win10)
 MQTT_PORT   = int(os.environ.get("MQTT_PORT", 1883))
@@ -66,10 +67,6 @@ SPEED_LIMIT_DEFAULT = float(os.environ.get("SPEED_LIMIT_DEFAULT", 120))  # km/u
 # Zet dit ~ gelijk aan de HLS-latency (paar sec). Klokken via NTP/Tailscale gelijk houden.
 FLASH_DELAY = float(os.environ.get("FLASH_DELAY", 6.0))   # s offset
 
-DEDUP_WINDOW = 10.0   # s: zelfde (feed, track_id) niet opnieuw flitsen binnen dit venster
-COOLDOWN     = 1.0    # s: globale min. tijd tussen ECHTE flitsen (>= FLASH_DURATION).
-                      #    Houdt < 3 flitsen/s -> WCAG/fotosensitiviteit-grens.
-
 # Verwachte MQTT-payload (JSON) - exact zoals de publisher (work/flash) hem stuurt.
 # LET OP: camelCase keys, behalve hls_latency_s. maxSpeedKmh mag null zijn.
 #   {
@@ -89,6 +86,7 @@ artnet = StupidArtnet(ARTNET_IP, UNIVERSE, 512, ARTNET_FPS,
                       even_packet_size=True, broadcast=False)
 flash_q = queue.Queue(maxsize=1)
 recent = {}            # (feed, track_id) -> tijd van laatste flits (dedup)
+settings = flash_settings.load()   # onveranderlijk; wordt in één keer vervangen
 last_flash = 0.0       # globale laatste ECHTE flits (cooldown)
 state_lock = threading.Lock()
 fire_lock = threading.Lock()   # beschermt last_flash (Timer-callbacks zijn threads)
@@ -109,10 +107,11 @@ def flash_worker():
             flash_q.get(timeout=0.5)
         except queue.Empty:
             continue
+        s = settings                                         # één consistente set per flits
         with state_lock:
-            artnet.set_single_value(SPEED_CH, FLASH_SPEED)   # rate aan
-            artnet.set_single_value(DIMMER_CH, FLASH_LEVEL)  # shutter open
-        time.sleep(FLASH_DURATION)
+            artnet.set_single_value(SPEED_CH, s.flashSpeed)  # rate aan
+            artnet.set_single_value(DIMMER_CH, s.flashLevel) # shutter open
+        time.sleep(s.flashDuration)
         with state_lock:
             artnet.set_single_value(DIMMER_CH, 0)            # shutter dicht
             artnet.set_single_value(SPEED_CH, 0)            # rate uit (geen naloop)
@@ -125,6 +124,7 @@ def maybe_flash(d):
     met de Pi-config als fallback.
     """
     now = time.time()
+    window = settings.dedupWindow
     feed = d.get("feed")
     track_id = d.get("trackId")
     speed = float(d["speedKmh"])
@@ -134,10 +134,10 @@ def maybe_flash(d):
     if speed <= limit:                               # onder de drempel: niks
         return
     key = (feed, track_id)
-    if track_id is not None and now - recent.get(key, 0) < DEDUP_WINDOW:
+    if track_id is not None and now - recent.get(key, 0) < window:
         return                                       # zelfde auto op deze feed, niet opnieuw
     recent[key] = now
-    for k in [k for k, t in recent.items() if now - t > DEDUP_WINDOW]:
+    for k in [k for k, t in recent.items() if now - t > window]:
         recent.pop(k, None)                          # oude entries opruimen
     # Flits uitlijnen op het GEBUFFERDE HLS-beeld: opnametijd (ts) + actuele HLS-latency.
     # hls_latency_s komt uit de payload (per feed, mag ontbreken); FLASH_DELAY = fallback.
@@ -162,7 +162,7 @@ def fire_flash(feed, track_id, speed):
         return
     with fire_lock:
         now = time.time()
-        if now - last_flash < COOLDOWN:              # nooit < cooldown tussen flitsen
+        if now - last_flash < settings.cooldown:     # nooit < cooldown tussen flitsen
             print(f"SKIP (cooldown): feed {feed} track {track_id}", flush=True)
             return
         last_flash = now
@@ -173,7 +173,34 @@ def fire_flash(feed, track_id, speed):
         pass                                         # loopt al; cooldown vangt de rest
 
 
+def apply_settings(client, payload):
+    """Pas instellingen van de website toe; bij twijfel blijven de huidige actief."""
+    global settings
+    rev = None
+    try:
+        data = json.loads(payload)
+        rev = data.get("rev") if isinstance(data, dict) else None
+        new = flash_settings.parse(data)
+    except ValueError as e:
+        print(f"flits-instellingen geweigerd: {e}", flush=True)
+        ok = False
+    else:
+        ok = True
+        if new != settings:
+            settings = new
+            print(f"flits-instellingen toegepast: {new}", flush=True)
+            try:
+                flash_settings.save(new)
+            except OSError as e:
+                print(f"flits-cache niet bewaard: {e}", flush=True)
+    client.publish(flash_settings.APPLIED_TOPIC,
+                   json.dumps({"rev": rev, "ok": ok, "appliedAt": time.time()}), retain=True)
+
+
 def on_message(client, userdata, msg):
+    if msg.topic == flash_settings.TOPIC:
+        apply_settings(client, msg.payload)
+        return
     try:
         maybe_flash(json.loads(msg.payload))
     except (ValueError, KeyError, TypeError) as e:
@@ -183,7 +210,7 @@ def on_message(client, userdata, msg):
 
 def on_connect(client, userdata, flags, rc, properties=None):
     print(f"MQTT verbonden (rc={rc}), subscribe '{MQTT_TOPIC}'", flush=True)
-    client.subscribe(MQTT_TOPIC)
+    client.subscribe([(MQTT_TOPIC, 0), (flash_settings.TOPIC, 1)])
 
 
 def on_disconnect(client, userdata, *args):

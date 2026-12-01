@@ -3,5 +3,4 @@ __pycache__/
 *.pyc
 .env
 .idea/
-
-
+flash_settings.json*
