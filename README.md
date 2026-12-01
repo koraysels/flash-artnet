@@ -92,6 +92,31 @@ Draait als Komodo-stack **`flash-mqtt`** op rtx4090-win10. Compose ligt in
 `deploy/flash-mqtt.compose.yaml`. Auth verplicht (user `flash`); wachtwoord in de Komodo
 `.env`. Bereikbaar op `100.71.177.9:1883`.
 
+## De Pi's beheren vanaf hier (`fleet.py`)
+Eén commando in plaats van drie SSH-vensters. Wie wat draait staat in
+`deploy/fleet.toml`; `fleet.py` weet alleen hóe het met de Pi's praat.
+
+```bash
+uv run fleet.py status                      # bereikbaar, temperatuur, disk, services
+uv run fleet.py logs ticket-printer -n 50   # journalctl per rol (-f volgt)
+uv run fleet.py restart strobe              # ook start / stop
+uv run fleet.py deploy ticket-printer       # rsync + install + unit herstarten
+uv run fleet.py run 'vcgencmd measure_temp' # los commando, overal
+uv run fleet.py shot                        # kiosk-screenshots naar /tmp/fleet-shots
+uv run fleet.py --pi 02 status              # één Pi
+```
+
+Rollen nu: `strobe` (PI-02), `ticket-printer` (PI-02), `kiosk` (alle drie).
+Een commando draait standaard op elke Pi die de rol heeft.
+
+`deploy` synct de checkout naar `~/FLASH/<dir>` en laat `.env` met rust — die
+blijft van de Pi. De bron van `ticket-printer` is de repo
+[flash-ticket-printer](https://github.com/koraysels/flash-ticket-printer), die
+naast dit repo uitgecheckt moet staan.
+
+Authenticatie is je SSH-key (zie `deploy/PI-SETUP.md`). Heb je die nog niet op
+de Pi's staan, dan werkt `FLEET_SSH_PASS` in `.env` ook, via `sshpass`.
+
 ## Uitrollen op de Pi's
 Volledige stap-voor-stap uitrol van nul (ssh-key → clone → service/kiosk + autostart):
 zie **`deploy/PI-SETUP.md`**. Kort:

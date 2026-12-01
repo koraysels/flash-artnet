@@ -1,0 +1,52 @@
+# Which Pi runs what. Edit this file, not fleet.py.
+#
+# The addresses are Tailscale IPs: the Ieper site sits behind 5G/CGNAT, so the
+# LAN addresses are not reachable from here. If a Pi "disappears", check
+# `tailscale status` on your own machine first — see the 2026-07-31 note in
+# CLAUDE.md for how that failure looks from the outside.
+
+[[pi]]
+name = "FLASH-PI-01"
+host = "100.74.132.2"
+user = "flashpi"
+roles = ["kiosk"]
+
+[[pi]]
+name = "FLASH-PI-02"
+host = "100.88.211.89"
+user = "flashpi"
+roles = ["kiosk", "strobe", "ticket-printer"]
+
+[[pi]]
+name = "FLASH-PI-03"
+host = "100.110.131.31"
+user = "flashpi"
+roles = ["kiosk"]
+
+# --- roles ------------------------------------------------------------------
+# `service` is a systemd unit, so status/logs/restart work on it.
+# `dir` is the checkout under ~/FLASH on the Pi.
+# `source` is the local directory deploy rsyncs from, relative to this repo.
+# `install` runs on the Pi after the sync.
+# `unit` is the unit file inside the checkout, copied to /etc/systemd/system.
+
+[roles.strobe]
+service = "strobe.service"
+dir = "flash-artnet"
+source = "."
+install = "export PATH=$HOME/.local/bin:$PATH && uv sync --python /usr/bin/python3"
+unit = "deploy/strobe.service"
+
+[roles.ticket-printer]
+service = "flash-ticket-printer.service"
+dir = "flash-ticket-printer"
+source = "../flash-ticket-printer"
+install = "pnpm install"
+unit = "deploy/flash-ticket-printer.service"
+
+# The kiosk is not a systemd service: labwc autostart runs kiosk.sh, and
+# `flash-kiosk` on the Pi drives it. Deploy still syncs the checkout.
+[roles.kiosk]
+dir = "flash-kiosk"
+source = "deploy"
+cli = "flash-kiosk"
