@@ -109,8 +109,8 @@ uv run fleet.py --pi 02 status              # één Pi
 Rollen nu: `strobe` (PI-02), `ticket-printer` (PI-02), `kiosk` (alle drie).
 Een commando draait standaard op elke Pi die de rol heeft.
 
-`deploy` synct de checkout naar `~/FLASH/<dir>` en laat `.env` met rust — die
-blijft van de Pi. De bron van `ticket-printer` is de repo
+`deploy` synct alleen de bestanden uit git naar `~/FLASH/<dir>` en wist niets op de
+Pi (`.env` en `flash_settings.json` blijven). `--dry-run` toont wat er zou veranderen. De bron van `ticket-printer` is de repo
 [flash-ticket-printer](https://github.com/koraysels/flash-ticket-printer), die
 naast dit repo uitgecheckt moet staan.
 

@@ -38,6 +38,7 @@ class Pi:
     host: str
     user: str
     roles: list[str]
+    keep: list[str]   # tracked files this Pi has its own version of; deploy skips them
 
     @property
     def target(self) -> str:
@@ -47,7 +48,7 @@ class Pi:
 def load() -> tuple[list[Pi], dict[str, dict]]:
     with INVENTORY.open("rb") as fh:
         data = tomllib.load(fh)
-    pis = [Pi(p["name"], p["host"], p["user"], p.get("roles", [])) for p in data["pi"]]
+    pis = [Pi(p["name"], p["host"], p["user"], p.get("roles", []), p.get("keep", [])) for p in data["pi"]]
     return pis, data.get("roles", {})
 
 
@@ -186,22 +187,30 @@ def cmd_deploy(args, pis, roles) -> int:
     if not source.is_dir():
         sys.exit(f"source {source} is missing — is the repo checked out next to this one?")
 
+    files = subprocess.run(
+        ["git", "-C", str(source), "ls-files", "-z"], capture_output=True, text=True, check=True,
+    ).stdout
+
     prefix, env = ssh_prefix()
     for pi in pis_with(pis, args.role, args.pi):
         dest = f"{REMOTE_ROOT}/{spec['dir']}/"
         print(f"=== {pi.name}  {source.name} -> ~/{dest}")
 
+        # Only git-tracked files and never --delete: whatever else lives on the Pi
+        # (.env, .venv, flash_settings.json) stays untouched.
         rsync = [
-            *prefix, "rsync", "-a", "--delete",
-            "--exclude", ".git", "--exclude", "node_modules", "--exclude", ".venv",
-            "--exclude", "__pycache__", "--exclude", "out", "--exclude", ".env",
-            "--exclude", ".state.json",
+            *prefix, "rsync", "-a", "--files-from=-", "--from0",
+            *(f"--exclude=/{path}" for path in pi.keep),
+            *(["--dry-run", "-v"] if args.dry_run else []),
             "-e", " ".join(["ssh", *SSH_OPTS]),
             f"{source}/", f"{pi.target}:{dest}",
         ]
-        res = subprocess.run(rsync, capture_output=True, text=True, env=env)
+        res = subprocess.run(rsync, input=files, capture_output=True, text=True, env=env)
         if res.returncode != 0:
             print(f"    rsync failed: {res.stderr.strip()}")
+            continue
+        if args.dry_run:
+            print(res.stdout.strip())
             continue
 
         if install := spec.get("install"):
@@ -213,7 +222,10 @@ def cmd_deploy(args, pis, roles) -> int:
         if unit := spec.get("unit"):
             service = spec["service"]
             res = run_on(pi, (
-                f"sudo cp ~/{dest}{unit} /etc/systemd/system/ && "
+                # Same rewrite as deploy/install.sh: the unit carries a placeholder path and user.
+                f"sed \"s#/home/pi/highway-strobe#$HOME/{dest.rstrip('/')}#g; s#^User=pi\\$#User=$USER#\" "
+                f"~/{dest}{unit} > /tmp/{service} && "
+                f"sudo install -m 644 /tmp/{service} /etc/systemd/system/{service} && "
                 f"sudo systemctl daemon-reload && "
                 f"sudo systemctl enable --now {service} >/dev/null 2>&1; "
                 f"sudo systemctl restart {service}; systemctl is-active {service}"
@@ -249,6 +261,7 @@ def main() -> int:
 
     p = sub.add_parser("deploy", help="sync the checkout, install, restart the unit")
     p.add_argument("role", help=known)
+    p.add_argument("--dry-run", action="store_true", help="show what would be synced, change nothing")
     p.set_defaults(fn=cmd_deploy)
 
     p = sub.add_parser("run", help="run a shell command on the Pi's")

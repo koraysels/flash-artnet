@@ -10,6 +10,8 @@ name = "FLASH-PI-01"
 host = "100.74.132.2"
 user = "flashpi"
 roles = ["kiosk"]
+# Local tweak: video stretched to fill the 5:3 panel.
+keep = ["deploy/loader.html"]
 
 [[pi]]
 name = "FLASH-PI-02"
@@ -48,5 +50,5 @@ unit = "deploy/flash-ticket-printer.service"
 # `flash-kiosk` on the Pi drives it. Deploy still syncs the checkout.
 [roles.kiosk]
 dir = "flash-kiosk"
-source = "deploy"
+source = "."
 cli = "flash-kiosk"
