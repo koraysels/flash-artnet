@@ -29,6 +29,7 @@ class Settings:
     flashDuration: float = 0.5
     cooldown: float = 1.0
     dedupWindow: float = 10.0
+    flashEnabled: bool = True     # uit = lamp blijft donker, tickets lopen apart
 
 
 def parse(data):
@@ -45,6 +46,11 @@ def parse(data):
         if kind is int and value != int(value):
             raise ValueError(f"{key}={value} is geen geheel getal")
         values[key] = kind(value)
+    # Optioneel: een oudere website stuurt het veld niet -> flits blijft aan.
+    enabled = data.get("flashEnabled", True)
+    if not isinstance(enabled, bool):
+        raise ValueError("flashEnabled is geen boolean")
+    values["flashEnabled"] = enabled
     return Settings(**values)
 
 
