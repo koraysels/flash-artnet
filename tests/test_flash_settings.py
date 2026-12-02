@@ -21,6 +21,14 @@ class ParseTest(unittest.TestCase):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 fs.parse({**CURRENT, key: value})
 
+    def test_flash_switch(self):
+        self.assertFalse(fs.parse({**CURRENT, "flashEnabled": False}).flashEnabled)
+        without = {k: v for k, v in CURRENT.items() if k != "flashEnabled"}
+        self.assertTrue(fs.parse(without).flashEnabled)   # oudere website: blijft aan
+        for value in ("false", 0, None):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                fs.parse({**CURRENT, "flashEnabled": value})
+
     def test_rejects_non_object(self):
         for data in (None, [], 1):
             with self.assertRaises(ValueError):

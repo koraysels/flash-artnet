@@ -123,6 +123,8 @@ def maybe_flash(d):
     max_speed_kmh en hls_latency_s komen uit de payload (per feed),
     met de Pi-config als fallback.
     """
+    if not settings.flashEnabled:                    # uitgezet op de website
+        return
     now = time.time()
     window = settings.dedupWindow
     feed = d.get("feed")
@@ -159,6 +161,9 @@ def fire_flash(feed, track_id, speed):
     """Vuurt de flits op het geplande moment; cooldown (fotosensitiviteit) hier afgedwongen."""
     global last_flash
     if not running:
+        return
+    if not settings.flashEnabled:                    # uitgezet terwijl de flits gepland stond
+        print(f"SKIP (flits uit): feed {feed} track {track_id}", flush=True)
         return
     with fire_lock:
         now = time.time()
