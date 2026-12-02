@@ -91,6 +91,8 @@ last_flash = 0.0       # globale laatste ECHTE flits (cooldown)
 state_lock = threading.Lock()
 fire_lock = threading.Lock()   # beschermt last_flash (Timer-callbacks zijn threads)
 running = True
+mqtt_client = None     # actieve verbinding, voor het 'geflitst'-bericht
+FIRED_TOPIC = "flash/fired"
 
 
 def set_safe():
@@ -123,8 +125,6 @@ def maybe_flash(d):
     max_speed_kmh en hls_latency_s komen uit de payload (per feed),
     met de Pi-config als fallback.
     """
-    if not settings.flashEnabled:                    # uitgezet op de website
-        return
     now = time.time()
     window = settings.dedupWindow
     feed = d.get("feed")
@@ -162,16 +162,25 @@ def fire_flash(feed, track_id, speed):
     global last_flash
     if not running:
         return
-    if not settings.flashEnabled:                    # uitgezet terwijl de flits gepland stond
-        print(f"SKIP (flits uit): feed {feed} track {track_id}", flush=True)
-        return
     with fire_lock:
         now = time.time()
         if now - last_flash < settings.cooldown:     # nooit < cooldown tussen flitsen
             print(f"SKIP (cooldown): feed {feed} track {track_id}", flush=True)
             return
         last_flash = now
-    print(f"FLITS: feed {feed} track {track_id} {speed:.1f} km/u", flush=True)
+    # Flits uit: zelfde beslissing en timing (de bon volgt), alleen de lamp blijft donker.
+    lamp = settings.flashEnabled
+    print(f"{'FLITS' if lamp else 'FLITS (lamp uit)'}: feed {feed} track {track_id} {speed:.1f} km/u", flush=True)
+    # De ticketprinter print op dit bericht: één bon per echte flits, op hetzelfde moment.
+    c = mqtt_client
+    if c is not None:
+        try:
+            c.publish(FIRED_TOPIC, json.dumps(
+                {"feed": feed, "trackId": track_id, "speedKmh": speed, "at": now, "lamp": lamp}), qos=1)
+        except Exception as e:                       # nooit de flits laten falen
+            print(f"geflitst-bericht niet verstuurd: {e}", flush=True)
+    if not lamp:
+        return
     try:
         flash_q.put_nowait(True)
     except queue.Full:
@@ -261,6 +270,7 @@ def make_client(scheme, path):
 
 
 def main():
+    global mqtt_client
     atexit.register(shutdown)
     signal.signal(signal.SIGTERM, lambda *a: (shutdown(), exit(0)))
     signal.signal(signal.SIGINT, lambda *a: (shutdown(), exit(0)))
@@ -281,6 +291,7 @@ def main():
         scheme, host, port, path = endpoints[i % len(endpoints)]
         i += 1
         client = make_client(scheme, path)
+        mqtt_client = client
         try:
             client.connect(host, port, keepalive=30)
             client.loop_forever()                    # blokkeert tot disconnect
