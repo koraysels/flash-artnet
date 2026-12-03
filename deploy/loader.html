@@ -22,51 +22,68 @@
   <iframe id="feed" class="hidden" referrerpolicy="no-referrer"></iframe>
 
   <script>
-    // Feed-URLs komen via ?url=...&url=... mee, in voorkeursvolgorde (kiosk.sh).
-    // We tonen de eerste bereikbare; zitten we op een fallback, dan schakelen we
-    // terug naar een betere zodra die weer antwoordt.
+    // Feed-URLs komen via ?url=...&url=... mee, in voorkeursvolgorde (kiosk.sh):
+    // Tailscale (direct LAN, snel) eerst, Cloudflare als fallback.
+    // Degradeert zacht: de huidige feed blijft staan tot hij DOWN_AFTER keer na
+    // elkaar faalt, dan meteen naar de volgende bereikbare (geen zwart ertussen).
+    // Terug omhoog pas na UP_AFTER geslaagde checks op rij, zodat een haperende
+    // Tailscale niet laat heen-en-weer springen. Alles weg -> zwart.
     const urls = new URLSearchParams(location.search).getAll('url');
     const feed = document.getElementById('feed');
     const POLL_MS = 3000;       // hoe vaak bereikbaarheid checken
     const TIMEOUT_MS = 4000;    // health-check timeout
+    const DOWN_AFTER = 2;       // ~6s falen voor we wisselen
+    const UP_AFTER = 10;        // ~30s stabiel voor we terug naar voorkeur gaan
     let current = null;         // url die nu in de iframe staat
+    const okStreak = {};        // url -> aantal geslaagde checks op rij
+    const failStreak = {};      // url -> aantal mislukte checks op rij
 
     async function reachable(u) {
       // no-cors: we lezen de response niet, we willen enkel weten of de
       // verbinding lukt. Server/tunnel volledig down -> fetch rej/throwt.
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+      let ok = false;
       try {
         await fetch(u, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
-        return true;
+        ok = true;
       } catch (e) {
-        return false;
+        ok = false;
       } finally {
         clearTimeout(t);
+      }
+      okStreak[u] = ok ? (okStreak[u] || 0) + 1 : 0;
+      failStreak[u] = ok ? 0 : (failStreak[u] || 0) + 1;
+      return ok;
+    }
+
+    function show(u) {
+      if (u === current) return;
+      console.log('[loader] feed ->', u || 'zwart');
+      current = u;
+      if (u) {
+        feed.src = u;
+        feed.classList.remove('hidden');
+      } else {
+        feed.classList.add('hidden');
+        feed.removeAttribute('src');
       }
     }
 
     async function tick() {
-      // Alleen urls met hogere voorkeur dan de huidige (plus de huidige) checken.
-      const limit = current === null ? urls.length : urls.indexOf(current) + 1;
-      let best = null;
-      for (const u of urls.slice(0, limit)) {
-        if (await reachable(u)) { best = u; break; }
+      const all = await Promise.all(urls.map(reachable));
+      const firstUp = urls.find((u, i) => all[i]) || null;
+
+      if (current === null) { show(firstUp); return; }   // opstart / herstel uit zwart
+
+      const ci = urls.indexOf(current);
+      if (failStreak[current] >= DOWN_AFTER) {
+        show(firstUp);                                    // degraderen (of zwart)
+        return;
       }
-      if (best === null && current !== null && limit < urls.length) {
-        for (const u of urls.slice(limit)) {
-          if (await reachable(u)) { best = u; break; }
-        }
-      }
-      if (best && best !== current) {  // (beter) kanaal online -> tonen
-        current = best;
-        feed.src = best;
-        feed.classList.remove('hidden');
-      } else if (!best && current !== null) {  // alles weg -> zwart
-        current = null;
-        feed.classList.add('hidden');
-        feed.removeAttribute('src');
-      }
+      // Betere (hogere voorkeur) url stabiel terug? Dan omhoog.
+      const better = urls.slice(0, ci).find((u) => okStreak[u] >= UP_AFTER);
+      if (better) show(better);
     }
 
     if (urls.length === 0) {
