@@ -4,3 +4,8 @@ __pycache__/
 .env
 .idea/
 flash_settings.json*
+
+# Local infrastructure addresses, never committed
+deploy/fleet.local.toml
+deploy/fleet.toml
+kiosk.env

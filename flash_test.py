@@ -8,7 +8,7 @@ aankoppelt.
 Draaien:
   uv run flash_test.py --scan          # universe 0 EN 1 flitsen -> welke is het?
   uv run flash_test.py                 # interactief: Enter = flits, q = stop
-  uv run flash_test.py --ip 192.168.0.111
+  uv run flash_test.py --ip <artnet-node-ip>   # of ARTNET_IP in .env
   uv run flash_test.py --hold          # dimmer vol AAN (kanaal-/bekabeling-check)
   uv run flash_test.py --burst 5
 
@@ -20,8 +20,12 @@ beide terug op 0. (Universe is geverifieerd 0; live tunen kan met live_control.p
 """
 
 import time
+import os
 import argparse
 from stupidArtnet import StupidArtnet
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
 def make_node(ip, universe):
@@ -38,7 +42,7 @@ def flash(node, speed_ch, dimmer_ch, speed, level, duration):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--ip", default="192.168.0.111")
+    p.add_argument("--ip", default=os.environ.get("ARTNET_IP"), help="Art-Net-node (default: ARTNET_IP uit .env)")
     p.add_argument("--universe", type=int, default=0)
     p.add_argument("--address", type=int, default=10, help="DMX-startadres fixture")
     p.add_argument("--speed", type=int, default=230, help="flits-rate (0=uit, hoog=snel)")
@@ -49,6 +53,8 @@ def main():
     p.add_argument("--hold", action="store_true", help="dimmer vol AAN houden")
     p.add_argument("--scan", action="store_true", help="universe 0 en 1 testen")
     args = p.parse_args()
+    if not args.ip:
+        p.error("geen Art-Net-IP: geef --ip mee of zet ARTNET_IP in .env")
 
     speed_ch = args.address
     dimmer_ch = args.address + 1

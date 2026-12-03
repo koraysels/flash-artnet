@@ -8,8 +8,9 @@
     uv run fleet.py run 'vcgencmd measure_temp'
     uv run fleet.py shot
 
-Which Pi runs what is in deploy/fleet.toml; this file only knows how to talk to
-them. Commands default to every Pi that has the role, --pi narrows it.
+Which Pi runs what is in deploy/fleet.local.toml (gitignored; template in
+deploy/fleet.toml.example); this file only knows how to talk to them.
+Commands default to every Pi that has the role, --pi narrows it.
 
 Authentication is your SSH key. If the Pi's do not have it yet, export
 FLEET_SSH_PASS (or put it in .env) and sshpass is used instead — fine for a
@@ -27,7 +28,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
-INVENTORY = REPO / "deploy" / "fleet.toml"
+# The real hosts live in the gitignored fleet.local.toml; fleet.toml is only a fallback.
+INVENTORY = next(
+    (p for p in (REPO / "deploy" / "fleet.local.toml", REPO / "deploy" / "fleet.toml") if p.exists()),
+    REPO / "deploy" / "fleet.local.toml",
+)
 SSH_OPTS = ["-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=8"]
 REMOTE_ROOT = "FLASH"
 
@@ -46,6 +51,8 @@ class Pi:
 
 
 def load() -> tuple[list[Pi], dict[str, dict]]:
+    if not INVENTORY.exists():
+        sys.exit("deploy/fleet.local.toml is missing: copy deploy/fleet.toml.example and fill in the hosts")
     with INVENTORY.open("rb") as fh:
         data = tomllib.load(fh)
     pis = [Pi(p["name"], p["host"], p["user"], p.get("roles", []), p.get("keep", [])) for p in data["pi"]]

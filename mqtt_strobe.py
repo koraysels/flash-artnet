@@ -14,7 +14,7 @@ Payload (optioneel, alle velden mogen weg -> defaults):
 
 Draaien (Pi 5 of testmachine):
   uv run mqtt_strobe.py
-  MQTT_HOST=100.71.177.9 MQTT_USER=flash MQTT_PASS=... uv run mqtt_strobe.py
+  MQTT_HOST=<server-tailscale-ip> MQTT_USER=flash MQTT_PASS=... uv run mqtt_strobe.py
 """
 
 import os
@@ -32,7 +32,9 @@ from dotenv import load_dotenv
 load_dotenv()                   # leest .env (secrets), niet in git
 
 # ---- Config -----------------------------------------------------------
-ARTNET_IP   = os.environ.get("ARTNET_IP", "192.168.0.111")  # Pknight CR021R
+ARTNET_IP   = os.environ.get("ARTNET_IP", "")  # Pknight CR021R
+if not ARTNET_IP:
+    raise SystemExit("ARTNET_IP ontbreekt: zet het IP van de Art-Net-node in .env")
 UNIVERSE    = int(os.environ.get("ARTNET_UNIVERSE", 0))     # OUT01 = 0 (geverifieerd)
 ARTNET_FPS  = 40
 
@@ -42,7 +44,7 @@ FLASH_SPEED = 230               # rate tijdens flits
 FLASH_LEVEL = 255               # dimmer-niveau tijdens flits
 FLASH_DURATION = 0.5            # s dat de dimmer-gate open staat
 
-MQTT_HOST   = os.environ.get("MQTT_HOST", "100.71.177.9")
+MQTT_HOST   = os.environ.get("MQTT_HOST", "localhost")
 MQTT_PORT   = int(os.environ.get("MQTT_PORT", 1883))
 MQTT_USER   = os.environ.get("MQTT_USER", "flash")
 MQTT_PASS   = os.environ.get("MQTT_PASS", "")              # NOOIT hardcoden - zet in .env

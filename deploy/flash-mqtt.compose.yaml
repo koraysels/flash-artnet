@@ -1,6 +1,6 @@
 # mosquitto MQTT-broker voor de strobe-keten.
 # Gedeployed als Komodo-stack "flash-mqtt" op server rtx4090-win10.
-# Bereikbaar op het Tailscale-IP van die machine: 100.71.177.9:1883
+# Bereikbaar op het Tailscale-IP van die machine: <server-tailscale-ip>:1883
 #
 # Auth: allow_anonymous false + password_file. De config en passwd worden bij
 # elke start gegenereerd uit MQTT_USER/MQTT_PASS (Komodo .env), zodat er geen
@@ -15,7 +15,7 @@
 # port-forward: LAN + Tailscale-peers komen erbij, publiek internet niet.
 #
 # 9001 (websockets) is WEL publiek zodra de Cloudflare-tunnel de hostname
-# mqtt.cursorpointer.be -> http://localhost:9001 routeert. Vanaf dat moment is het
+# <public-mqtt-host> -> http://localhost:9001 routeert. Vanaf dat moment is het
 # wachtwoord de enige bescherming: gebruik een lang random MQTT_PASS en roteer het
 # als het ooit gelekt is.
 
