@@ -22,42 +22,71 @@
   <iframe id="feed" class="hidden" referrerpolicy="no-referrer"></iframe>
 
   <script>
-    // Feed-URL komt via ?url=... mee (kiosk.sh zet die erin).
-    const url = new URLSearchParams(location.search).get('url');
+    // Feed-URLs komen via ?url=...&url=... mee, in voorkeursvolgorde (kiosk.sh):
+    // Tailscale (direct LAN, snel) eerst, Cloudflare als fallback.
+    // Degradeert zacht: de huidige feed blijft staan tot hij DOWN_AFTER keer na
+    // elkaar faalt, dan meteen naar de volgende bereikbare (geen zwart ertussen).
+    // Terug omhoog pas na UP_AFTER geslaagde checks op rij, zodat een haperende
+    // Tailscale niet laat heen-en-weer springen. Alles weg -> zwart.
+    const urls = new URLSearchParams(location.search).getAll('url');
     const feed = document.getElementById('feed');
     const POLL_MS = 3000;       // hoe vaak bereikbaarheid checken
     const TIMEOUT_MS = 4000;    // health-check timeout
-    let up = false;
+    const DOWN_AFTER = 2;       // ~6s falen voor we wisselen
+    const UP_AFTER = 10;        // ~30s stabiel voor we terug naar voorkeur gaan
+    let current = null;         // url die nu in de iframe staat
+    const okStreak = {};        // url -> aantal geslaagde checks op rij
+    const failStreak = {};      // url -> aantal mislukte checks op rij
 
-    async function reachable() {
+    async function reachable(u) {
       // no-cors: we lezen de response niet, we willen enkel weten of de
       // verbinding lukt. Server/tunnel volledig down -> fetch rej/throwt.
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+      let ok = false;
       try {
-        await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
-        return true;
+        await fetch(u, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+        ok = true;
       } catch (e) {
-        return false;
+        ok = false;
       } finally {
         clearTimeout(t);
       }
+      okStreak[u] = ok ? (okStreak[u] || 0) + 1 : 0;
+      failStreak[u] = ok ? 0 : (failStreak[u] || 0) + 1;
+      return ok;
     }
 
-    async function tick() {
-      const ok = await reachable();
-      if (ok && !up) {                 // kwam net online -> feed tonen
-        up = true;
-        feed.src = url;
+    function show(u) {
+      if (u === current) return;
+      console.log('[loader] feed ->', u || 'zwart');
+      current = u;
+      if (u) {
+        feed.src = u;
         feed.classList.remove('hidden');
-      } else if (!ok && up) {          // viel weg -> terug zwart
-        up = false;
+      } else {
         feed.classList.add('hidden');
         feed.removeAttribute('src');
       }
     }
 
-    if (!url) {
+    async function tick() {
+      const all = await Promise.all(urls.map(reachable));
+      const firstUp = urls.find((u, i) => all[i]) || null;
+
+      if (current === null) { show(firstUp); return; }   // opstart / herstel uit zwart
+
+      const ci = urls.indexOf(current);
+      if (failStreak[current] >= DOWN_AFTER) {
+        show(firstUp);                                    // degraderen (of zwart)
+        return;
+      }
+      // Betere (hogere voorkeur) url stabiel terug? Dan omhoog.
+      const better = urls.slice(0, ci).find((u) => okStreak[u] >= UP_AFTER);
+      if (better) show(better);
+    }
+
+    if (urls.length === 0) {
       document.title = 'Flash kiosk (geen url)';
     } else {
       tick();

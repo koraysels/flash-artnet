@@ -12,7 +12,7 @@
 #   ./deploy/kiosk.sh                       # leidt URL af uit hostname
 #   ./deploy/kiosk.sh "http://host/pad"     # expliciete URL wint
 #   KIOSK_URL="http://..." ./deploy/kiosk.sh
-#   KIOSK_BASE="http://host:8080/display/" ./deploy/kiosk.sh   # andere base
+#   KIOSK_BASES="http://a/display/ https://b/display/" ./deploy/kiosk.sh  # eigen volgorde
 #
 # Autostart bij login (labwc, Bookworm desktop) - één regel op elke Pi:
 #   mkdir -p ~/.config/labwc
@@ -21,8 +21,10 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# Base-URL van de display-server (display-server draait op de rtx4090-bak, Tailscale).
-KIOSK_BASE="${KIOSK_BASE:-https://flash.cursorpointer.be/display/}"
+# Display-server bases, in voorkeursvolgorde. Tailscale eerst: die gaat direct
+# over het LAN (~0.3s per HLS-segment); via Cloudflare haalde een Pi een 2s-segment
+# in 3-8s binnen -> de stream haperde. Cloudflare blijft fallback als Tailscale wegvalt.
+KIOSK_BASES="${KIOSK_BASES:-${KIOSK_BASE:-http://100.71.177.9:8080/display/ https://flash.cursorpointer.be/display/}}"
 
 URL="${1:-${KIOSK_URL:-}}"
 if [ -z "$URL" ]; then
@@ -32,7 +34,9 @@ if [ -z "$URL" ]; then
     echo "Geen hostname. Geef een URL mee: $0 <url>" >&2
     exit 1
   fi
-  URL="${KIOSK_BASE}${HN}"
+  URL=""
+  for B in $KIOSK_BASES; do URL="$URL ${B}${HN}"; done
+  URL="${URL# }"
 fi
 
 # Fallback-loader: lokale pagina die de feed in een iframe laadt en bereikbaarheid
@@ -48,8 +52,10 @@ if [ "${KIOSK_FALLBACK:-1}" != "0" ] && [ -f "$SCRIPT_DIR/loader.html" ] \
     >/dev/null 2>&1 &
   SRV_PID=$!
   trap 'kill "$SRV_PID" 2>/dev/null' EXIT
-  ENC="$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$URL")"
-  OPEN_URL="http://127.0.0.1:$PORT/loader.html?url=$ENC"
+  QS="$(python3 -c 'import sys,urllib.parse; print("&".join("url="+urllib.parse.quote(u, safe="") for u in sys.argv[1].split()))' "$URL")"
+  OPEN_URL="http://127.0.0.1:$PORT/loader.html?$QS"
+else
+  OPEN_URL="${URL%% *}"
 fi
 
 # Chromium heet chromium of chromium-browser, afhankelijk van de Pi OS-versie
