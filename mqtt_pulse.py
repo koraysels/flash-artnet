@@ -9,7 +9,7 @@ Draaien:
   uv run mqtt_pulse.py                    # 1 puls
   uv run mqtt_pulse.py --n 5 --interval 2 # 5 pulsen, 2s ertussen
   uv run mqtt_pulse.py --speed 200 --duration 0.3
-  MQTT_HOST=100.71.177.9 MQTT_USER=flash MQTT_PASS=... uv run mqtt_pulse.py
+  MQTT_HOST=<server-tailscale-ip> MQTT_USER=flash MQTT_PASS=... uv run mqtt_pulse.py
 """
 
 import os
@@ -25,7 +25,7 @@ load_dotenv()                   # leest .env (secrets), niet in git
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--host", default=os.environ.get("MQTT_HOST", "100.71.177.9"))
+    p.add_argument("--host", default=os.environ.get("MQTT_HOST", "localhost"))
     p.add_argument("--port", type=int, default=int(os.environ.get("MQTT_PORT", 1883)))
     p.add_argument("--user", default=os.environ.get("MQTT_USER", "flash"))
     p.add_argument("--password", default=os.environ.get("MQTT_PASS", ""))

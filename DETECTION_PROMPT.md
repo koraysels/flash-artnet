@@ -37,8 +37,8 @@ Eisen:
     exact mogelijk (meet of configureer per feed); de flits-timing hangt hiervan af.
   - `feed`, `location`, `direction` zijn per instantie configureerbaar.
 - Topic: configureerbaar, default "krocky/speed".
-- Broker: mosquitto op `100.71.177.9:1883` (Tailscale-IP, Komodo-stack flash-mqtt).
-  Auth verplicht. Via env vars met deze defaults: MQTT_HOST=100.71.177.9, MQTT_PORT=1883,
+- Broker: mosquitto op `<server-tailscale-ip>:1883` (Tailscale-IP, Komodo-stack flash-mqtt).
+  Auth verplicht. Via env vars: MQTT_HOST=<server-tailscale-ip>, MQTT_PORT=1883,
   MQTT_USER=flash, MQTT_PASS=<zie Komodo flash-mqtt .env>. Anonymous wordt geweigerd, dus
   username_pw_set is verplicht.
 - paho-mqtt, non-blocking: één keer connecten bij startup met loop_start(), QoS 0, met

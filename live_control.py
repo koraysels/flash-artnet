@@ -5,7 +5,7 @@ Geen chat, geen MQTT: pure hands-on tuning van speed/dimmer + flits.
 
 Draaien (in je eigen terminal, curses heeft een TTY nodig):
   uv run live_control.py
-  uv run live_control.py --ip 192.168.0.111 --universe 0
+  uv run live_control.py --ip <artnet-node-ip> --universe 0   # of ARTNET_IP in .env
 
 Model: SPEED = vaste flits-rate (0 = uit), DIMMER = shutter/gate.
 Zet speed eenmalig, gate dan per flits met de dimmer (open -> dicht).
@@ -25,8 +25,12 @@ Ch10 = Speed (0 = uit, hoog = snel), Ch11 = Dimmer (0-255).
 """
 import time
 import curses
+import os
 import argparse
 from stupidArtnet import StupidArtnet
+from dotenv import load_dotenv
+
+load_dotenv()
 
 SPEED_CH, DIMMER_CH = 10, 11
 
@@ -107,9 +111,11 @@ def run(stdscr, node):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--ip", default="192.168.0.111")
+    p.add_argument("--ip", default=os.environ.get("ARTNET_IP"), help="Art-Net-node (default: ARTNET_IP uit .env)")
     p.add_argument("--universe", type=int, default=0)
     a = p.parse_args()
+    if not a.ip:
+        p.error("geen Art-Net-IP: geef --ip mee of zet ARTNET_IP in .env")
     node = StupidArtnet(a.ip, a.universe, 512, 40, even_packet_size=True, broadcast=False)
     node.start()
     node.set_single_value(SPEED_CH, 0)

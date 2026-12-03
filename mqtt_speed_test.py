@@ -28,7 +28,7 @@ load_dotenv()
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--host", default=os.environ.get("MQTT_HOST", "100.71.177.9"))
+    p.add_argument("--host", default=os.environ.get("MQTT_HOST", "localhost"))
     p.add_argument("--port", type=int, default=int(os.environ.get("MQTT_PORT", 1883)))
     p.add_argument("--user", default=os.environ.get("MQTT_USER", "flash"))
     p.add_argument("--password", default=os.environ.get("MQTT_PASS", ""))

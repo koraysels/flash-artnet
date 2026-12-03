@@ -46,7 +46,7 @@ command -v uv >/dev/null || { curl -LsSf https://astral.sh/uv/install.sh | sh; \
 
 # secrets: .env aanmaken en MQTT_PASS invullen
 cp .env.example .env
-nano .env                 # zet MQTT_PASS (zie Komodo flash-mqtt .env)
+nano .env                 # zet MQTT_PASS (zie Komodo flash-mqtt .env), MQTT_ENDPOINTS en ARTNET_IP
 
 # deps + service installeren/starten (systemd = autostart bij boot)
 bash deploy/install.sh
@@ -84,8 +84,12 @@ sudo apt install -y chromium-browser     # indien nog niet aanwezig
 ```
 
 `deploy/kiosk.sh` leidt de feed-URL af uit de **hostname**
-(`FLASH-PI-02` → `http://100.71.177.9:8080/display/FLASH-PI-02`), dus exact dezelfde
-regel werkt op elke Pi. De display-app matcht op de hostname; geef 'm dus
+(`FLASH-PI-02` → `http://<server-tailscale-ip>:8080/display/FLASH-PI-02`), dus exact dezelfde
+regel werkt op elke Pi. De bases zelf staan niet in de repo maar in `~/FLASH/kiosk.env`:
+```bash
+cp ~/FLASH/flash-kiosk/deploy/kiosk.env.example ~/FLASH/kiosk.env
+nano ~/FLASH/kiosk.env    # vul <server-tailscale-ip> en <public-host> in
+``` De display-app matcht op de hostname; geef 'm dus
 ongewijzigd door (niet het kale nummer `flash-pi-2` → lege route → "zwart").
 Het script zet ook elk **aangesloten** scherm aan (HDMI óf DSI/ribbon, dynamisch)
 en wacht bij boot op de Wayland-socket (anti-flapping). Eerst handmatig testen:

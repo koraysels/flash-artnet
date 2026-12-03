@@ -10,10 +10,10 @@ Drie schermen tonen elk een live, geannoteerde videofeed.
   Brandt de detectie-boxes server-side in de video (NVENC H.264).
 - **Transport** — Tailscale-mesh. Ieper-kant achter 5G/CGNAT; Tailscale doet de
   NAT-traversal. Verifieer `tailscale ping <peer>` = "direct", niet "relay".
-- **Ieper LAN (192.168.0.x)** — 3 Raspberry Pi's + Art-Net-node + strobe:
+- **Ieper LAN** — 3 Raspberry Pi's + Art-Net-node + strobe:
   - 2× Pi 4: feed A en B (HW H.264-decode via V3D).
   - 1× Pi 5: feed C (software-decode) + strobe-service in de achtergrond.
-- **Strobe-keten** — Pi 5 → Art-Net (UDP) → Pknight CR021R @ 192.168.0.111 → DMX → BOTEX SP-1500.
+- **Strobe-keten** — Pi 5 → Art-Net (UDP) → Pknight CR021R @ `<artnet-node-ip>` (`ARTNET_IP` in `.env`) → DMX → BOTEX SP-1500.
 
 ## Latency / flits-timing
 Video = gewone HLS via go2rtc/MediaMTX (paar sec buffer = robuuster over 5G).
@@ -30,22 +30,24 @@ De strobe triggert op event-data, niet op pixels.
 
 ## MQTT-broker (mosquitto)
 - Draait als Komodo-stack **`flash-mqtt`** op server **rtx4090-win10**, bereikbaar op
-  **`100.71.177.9:1883`** (Tailscale-IP). `eclipse-mosquitto:2`, persistence aan.
+  **`<server-tailscale-ip>:1883`** (Tailscale-IP). `eclipse-mosquitto:2`, persistence aan.
 - **Auth verplicht** (`allow_anonymous false`): user `flash`, wachtwoord in de Komodo
   `.env` (`MQTT_USER`/`MQTT_PASS`). Anonymous = geweigerd.
 - Compose ligt in de repo: `deploy/flash-mqtt.compose.yaml` (reproduceerbaar via Komodo).
 - Port staat op alle interfaces (Docker Desktop/WSL2 kan niet op het Tailscale-IP binden);
   publiek internet komt er niet bij (geen port-forward), LAN + Tailscale-peers wel.
 - **Tweede listener `9001` (websockets)** sinds 2026-08-15, bedoeld achter de
-  Cloudflare-tunnel (`mqtt.cursorpointer.be` → `http://localhost:9001`). Zodra die route
+  Cloudflare-tunnel (`<public-mqtt-host>` → `http://localhost:9001`). Zodra die route
   bestaat is de broker publiek en is het wachtwoord de enige bescherming.
 - Clients (`strobe_service.py`, `mqtt_strobe.py`, `mqtt_pulse.py`) lezen
-  `MQTT_HOST/PORT/USER/PASS` uit env, met deze broker als default.
+  `MQTT_HOST/PORT/USER/PASS` uit env. Adressen staan niet in de repo: `strobe_service.py`
+  en `mqtt_strobe.py` stoppen met een melding als ze ontbreken, de testscripts vallen
+  terug op `localhost`.
   `strobe_service.py` gebruikt daarnaast **`MQTT_ENDPOINTS`** (komma-gescheiden
   `tcp://`/`wss://`-URL's) en roteert daarover tot er één verbindt.
 
 ### Les van 2026-07-31 (strobe lag 15 dagen stil)
-De box viel van de tailnet; `100.71.177.9` hoort in de netmap sindsdien bij een ander,
+De box viel van de tailnet; het oude Tailscale-IP hoort in de netmap sindsdien bij een ander,
 offline toestel. De backend merkte niets (die publisht via `host.docker.internal`) en
 het dashboard bleef groen — dat meet alleen de **publish**-kant, niet of er een
 consument is. De Pi kon niet meer verbinden, en de oude `strobe_service.py` bleef na
@@ -136,7 +138,7 @@ DETECTION_PROMPT.md  prompt voor de MQTT-publisher in de Krocky-repo (aparte rep
 ## Status / TODO
 - [x] strobe-service + flash_test + kiosk-autostart + uv-packaging
 - [x] DMX-keten fysiek gevalideerd (universe 0, OUT01). Flits-model: speed 230 + dimmer-gate 0.5s
-- [x] MQTT-broker (mosquitto) live op Komodo (rtx4090-win10, 100.71.177.9, auth) + getest
+- [x] MQTT-broker (mosquitto) live op Komodo (rtx4090-win10, Tailscale, auth) + getest
 - [x] End-to-end MQTT → Art-Net → strobe getest (mqtt_pulse.py → mqtt_strobe.py)
 - [x] strobe_service.py draait als systemd-service op de Pi 5 (FLASH-PI-02),
       end-to-end geverifieerd via journald (connect + FLITS op fake speed-event)

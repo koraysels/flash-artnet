@@ -34,7 +34,9 @@ import flash_settings
 load_dotenv()                   # leest .env (secrets), niet in git
 
 # ---- Config (pas aan) -------------------------------------------------
-ARTNET_IP   = "192.168.0.111"   # Pknight CR021R (lokale hop, kruist nooit 5G)
+ARTNET_IP   = os.environ.get("ARTNET_IP", "")  # Pknight CR021R (lokale hop, kruist nooit 5G)
+if not ARTNET_IP:
+    raise SystemExit("ARTNET_IP ontbreekt: zet het IP van de Art-Net-node in .env")
 UNIVERSE    = 0                  # geverifieerd: CR021R OUT01 = universe 0
 ARTNET_FPS  = 40                # continue DMX-stroom om de waarde vast te houden
 
@@ -43,7 +45,7 @@ DIMMER_CH   = 11                # DMX-slot fixture-kanaal 2 (Dimmer = shutter/ga
 # Flits-instellingen (snelheid, helderheid, duur, cooldown, dedup): flash_settings.py,
 # beheerd vanuit de Flash-website.
 
-MQTT_HOST   = os.environ.get("MQTT_HOST", "100.71.177.9")  # Tailscale-IP mosquitto (rtx4090-win10)
+MQTT_HOST   = os.environ.get("MQTT_HOST", "")  # Tailscale-IP van de mosquitto-box
 MQTT_PORT   = int(os.environ.get("MQTT_PORT", 1883))
 MQTT_USER   = os.environ.get("MQTT_USER", "flash")          # broker auth; secrets via .env
 MQTT_PASS   = os.environ.get("MQTT_PASS", "")               # NOOIT hardcoden - zet in .env
@@ -53,9 +55,11 @@ MQTT_TOPIC  = "krocky/speed"    # Krocky publiceert hier per voertuig
 # de box van de tailnet en was er GEEN tweede pad: de service bleef 15 dagen stil.
 # Vorm: komma-gescheiden URL's, tcp:// (LAN/Tailscale) of ws://|wss:// (via de
 # Cloudflare-tunnel, dus onafhankelijk van Tailscale).
-#   MQTT_ENDPOINTS=tcp://100.71.177.9:1883,wss://mqtt.cursorpointer.be:443/mqtt
+#   MQTT_ENDPOINTS=tcp://<server-tailscale-ip>:1883,wss://<public-mqtt-host>:443/mqtt
 # (paho hanteert zelf een connect-timeout van 5s per poging.)
 MQTT_ENDPOINTS = os.environ.get("MQTT_ENDPOINTS", "")
+if not MQTT_ENDPOINTS and not MQTT_HOST:
+    raise SystemExit("MQTT_ENDPOINTS en MQTT_HOST ontbreken: zet minstens een van beide in .env")
 RETRY_DELAY    = float(os.environ.get("MQTT_RETRY_DELAY", 5))       # s tussen rondes
 
 # Snelheidsdrempel - FALLBACK als de payload geen maxSpeedKmh meebrengt.

@@ -14,6 +14,9 @@
 #   KIOSK_URL="http://..." ./deploy/kiosk.sh
 #   KIOSK_BASES="http://a/display/ https://b/display/" ./deploy/kiosk.sh  # eigen volgorde
 #
+# De bases staan niet in de repo. Zet ze in ~/FLASH/kiosk.env (buiten de checkout,
+# zie deploy/kiosk.env.example). Een KIOSK_BASES uit de omgeving wint.
+#
 # Autostart bij login (labwc, Bookworm desktop) - één regel op elke Pi:
 #   mkdir -p ~/.config/labwc
 #   echo '~/FLASH/flash-kiosk/deploy/kiosk.sh &' >> ~/.config/labwc/autostart
@@ -24,10 +27,19 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # Display-server bases, in voorkeursvolgorde. Tailscale eerst: die gaat direct
 # over het LAN (~0.3s per HLS-segment); via Cloudflare haalde een Pi een 2s-segment
 # in 3-8s binnen -> de stream haperde. Cloudflare blijft fallback als Tailscale wegvalt.
-KIOSK_BASES="${KIOSK_BASES:-${KIOSK_BASE:-http://100.71.177.9:8080/display/ https://flash.cursorpointer.be/display/}}"
+_ENV_BASES="${KIOSK_BASES:-}"
+_ENV_BASE="${KIOSK_BASE:-}"
+KIOSK_ENV="${KIOSK_ENV:-$HOME/FLASH/kiosk.env}"
+# shellcheck source=/dev/null
+[ -f "$KIOSK_ENV" ] && . "$KIOSK_ENV"
+KIOSK_BASES="${_ENV_BASES:-${_ENV_BASE:-${KIOSK_BASES:-${KIOSK_BASE:-}}}}"
 
 URL="${1:-${KIOSK_URL:-}}"
 if [ -z "$URL" ]; then
+  if [ -z "$KIOSK_BASES" ]; then
+    echo "KIOSK_BASES is leeg. Zet het in $KIOSK_ENV (zie deploy/kiosk.env.example) of geef een URL mee: $0 <url>" >&2
+    exit 1
+  fi
   # Hostname ONGEWIJZIGD doorgeven; de display-app matcht erop (FLASH-PI-0N).
   HN="$(hostname)"
   if [ -z "$HN" ]; then

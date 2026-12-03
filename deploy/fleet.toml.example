@@ -1,4 +1,5 @@
-# Which Pi runs what. Edit this file, not fleet.py.
+# Which Pi runs what. Copy to deploy/fleet.local.toml (gitignored), fill in the
+# hosts and edit that copy, not fleet.py. fleet.py reads fleet.local.toml first.
 #
 # The addresses are Tailscale IPs: the Ieper site sits behind 5G/CGNAT, so the
 # LAN addresses are not reachable from here. If a Pi "disappears", check
@@ -7,7 +8,7 @@
 
 [[pi]]
 name = "FLASH-PI-01"
-host = "100.74.132.2"
+host = "<pi-01-tailscale-ip>"
 user = "flashpi"
 roles = ["kiosk"]
 # Local tweak: video stretched to fill the 5:3 panel.
@@ -15,13 +16,13 @@ keep = ["deploy/loader.html"]
 
 [[pi]]
 name = "FLASH-PI-02"
-host = "100.88.211.89"
+host = "<pi-02-tailscale-ip>"
 user = "flashpi"
 roles = ["kiosk", "strobe", "ticket-printer"]
 
 [[pi]]
 name = "FLASH-PI-03"
-host = "100.110.131.31"
+host = "<pi-03-tailscale-ip>"
 user = "flashpi"
 roles = ["kiosk"]
 

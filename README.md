@@ -10,10 +10,10 @@ elk een live videofeed in kiosk-modus. Volledige context: zie `CLAUDE.md`.
 Krocky (YOLO + snelheid)
    │  MQTT  topic krocky/speed   (events, geen pixels)
    ▼
-mosquitto-broker  100.71.177.9:1883   (Komodo-stack flash-mqtt, auth)
+mosquitto-broker  <server-tailscale-ip>:1883   (Komodo-stack flash-mqtt, auth)
    │  MQTT
    ▼
-Pi 5  strobe_service.py  → Art-Net (UDP) → Pknight CR021R @ 192.168.0.111
+Pi 5  strobe_service.py  → Art-Net (UDP) → Pknight CR021R @ <artnet-node-ip>
    │
    ▼
 DMX  → BOTEX SP-1500  (universe 0, adres 10)
@@ -21,13 +21,13 @@ DMX  → BOTEX SP-1500  (universe 0, adres 10)
 
 ## Vereisten
 - [uv](https://docs.astral.sh/uv/) (geen pip)
-- DMX-keten: Pknight CR021R Art-Net-node @ `192.168.0.111` + BOTEX SP-1500 op DMX-adres 10
-- Bereik tot de MQTT-broker (`100.71.177.9:1883`, via Tailscale)
+- DMX-keten: Pknight CR021R Art-Net-node @ `<artnet-node-ip>` + BOTEX SP-1500 op DMX-adres 10
+- Bereik tot de MQTT-broker (`<server-tailscale-ip>:1883`, via Tailscale)
 
 ## Config / secrets
 Broker-credentials staan **niet** in de code. Kopieer `.env.example` naar `.env` en vul in:
 ```bash
-cp .env.example .env            # zet MQTT_USER/MQTT_PASS; .env staat in .gitignore
+cp .env.example .env            # zet MQTT_*, ARTNET_IP; .env staat in .gitignore
 ```
 Alle scripts laden `.env` automatisch (python-dotenv). Niks gevoeligs wordt gecommit.
 
@@ -90,11 +90,12 @@ In de log zie je eerst `GEPLAND: ...` en daarna `FLITS: ...`.
 ## MQTT-broker (mosquitto)
 Draait als Komodo-stack **`flash-mqtt`** op rtx4090-win10. Compose ligt in
 `deploy/flash-mqtt.compose.yaml`. Auth verplicht (user `flash`); wachtwoord in de Komodo
-`.env`. Bereikbaar op `100.71.177.9:1883`.
+`.env`. Bereikbaar op `<server-tailscale-ip>:1883`.
 
 ## De Pi's beheren vanaf hier (`fleet.py`)
 Eén commando in plaats van drie SSH-vensters. Wie wat draait staat in
-`deploy/fleet.toml`; `fleet.py` weet alleen hóe het met de Pi's praat.
+`deploy/fleet.local.toml` (niet in git; kopieer `deploy/fleet.toml.example` en vul de
+Tailscale-IP's van de Pi's in); `fleet.py` weet alleen hóe het met de Pi's praat.
 
 ```bash
 uv run fleet.py status                      # bereikbaar, temperatuur, disk, services
@@ -140,8 +141,10 @@ exact dezelfde regel werkt op elke Pi: `FLASH-PI-02` → `.../display/flash-pi-2
 ./deploy/kiosk.sh                          # leidt URL af uit hostname
 ./deploy/kiosk.sh "http://host/pad"        # of een expliciete URL
 ```
-Feeds (display-server op `100.71.177.9:8080`):
-`flash-pi-1`, `flash-pi-2`, `flash-pi-3` → `http://100.71.177.9:8080/display/flash-pi-N`.
+De display-server-bases staan in `~/FLASH/kiosk.env` op de Pi, niet in de repo
+(zie `deploy/kiosk.env.example`). Zonder dat bestand en zonder URL stopt het script
+met een foutmelding.
+Feeds: `flash-pi-1`, `flash-pi-2`, `flash-pi-3` → `http://<server-tailscale-ip>:8080/display/flash-pi-N`.
 
 Autostart bij boot (labwc), één regel op elke Pi:
 ```bash
